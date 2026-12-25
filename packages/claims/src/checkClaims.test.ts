@@ -826,3 +826,59 @@ describe("verifyAtRev", () => {
     expect(d.calls).toBe(0);
   });
 });
+
+describe("checkClaims — plain references", () => {
+  // Ends in a newline, as files do: three citable lines, not four.
+  const SOURCE = ["one", "two", "three", ""];
+  const referenceDeps = deps({
+    readFileLines: (path) => (path === "src/app.ts" ? SOURCE : null),
+  });
+  const reference = (path: string, line: number, endLine?: number): Claim => ({
+    kind: "reference",
+    path,
+    line,
+    ...(endLine === undefined ? {} : { endLine }),
+    source: { doc: "design.md", line: 1 },
+  });
+  const verdictOf = (claim: Claim) => checkClaims([claim], referenceDeps)[0]?.verdict;
+
+  it("passes a line that exists", () => {
+    expect(verdictOf(reference("src/app.ts", 1))).toBe("ok");
+    expect(verdictOf(reference("src/app.ts", 3))).toBe("ok");
+    expect(verdictOf(reference("src/app.ts", 2, 3))).toBe("ok");
+  });
+
+  it("fails a file that does not exist as missing-file", () => {
+    const [result] = checkClaims([reference("src/gone.ts", 1)], referenceDeps);
+    expect(result?.verdict).toBe("missing-file");
+    expect(isFailure("missing-file")).toBe(true);
+  });
+
+  it("fails a line past the end of the file as unpinned, and says how long the file is", () => {
+    const [result] = checkClaims([reference("src/app.ts", 4)], referenceDeps);
+    expect(result?.verdict).toBe("unpinned");
+    expect(result?.detail).toContain("src/app.ts has 3 line(s), so line 4 does not exist");
+    expect(isFailure("unpinned")).toBe(true);
+  });
+
+  it("fails a range that runs past the end, a reversed range, and line 0", () => {
+    expect(verdictOf(reference("src/app.ts", 2, 9))).toBe("unpinned");
+    expect(verdictOf(reference("src/app.ts", 3, 2))).toBe("unpinned");
+    expect(verdictOf(reference("src/app.ts", 0))).toBe("unpinned");
+  });
+
+  it("refuses an unsafe path before reading anything", () => {
+    let read = false;
+    const [result] = checkClaims(
+      [reference("../outside/secret.txt", 1)],
+      deps({
+        readFileLines: () => {
+          read = true;
+          return SOURCE;
+        },
+      }),
+    );
+    expect(result?.verdict).toBe("unsafe-path");
+    expect(read).toBe(false);
+  });
+});

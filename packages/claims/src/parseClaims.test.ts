@@ -585,3 +585,66 @@ describe("rewriteMarker", () => {
     },
   );
 });
+
+describe("plain references — opt-in", () => {
+  const refs = (content: string) =>
+    parseClaims("doc.md", content, { references: true }).filter(
+      (claim) => claim.kind === "reference",
+    );
+
+  it("extracts nothing unless asked", () => {
+    expect(parseClaims("doc.md", "See `src/app.ts:12` for the retry.")).toEqual([]);
+  });
+
+  it("extracts a single line, a range and a line:column", () => {
+    expect(
+      refs("Retry is in `src/app.ts:12`, config in `./src/cfg.ts:3-9`, and `a/b.go:7:14`."),
+    ).toEqual([
+      { kind: "reference", path: "src/app.ts", line: 12, source: { doc: "doc.md", line: 1 } },
+      {
+        kind: "reference",
+        path: "src/cfg.ts",
+        line: 3,
+        endLine: 9,
+        source: { doc: "doc.md", line: 1 },
+      },
+      { kind: "reference", path: "a/b.go", line: 7, source: { doc: "doc.md", line: 1 } },
+    ]);
+  });
+
+  // Each of these is shaped like `word:number` and is not a repo-relative
+  // citation. Extracting one would fail a document for a sentence that never
+  // claimed anything about a file.
+  it.each([
+    ["a host and port", "Listening on `localhost:3000`."],
+    ["a dotted host and port", "Proxy to `api.example.com:443`."],
+    ["a bare filename with no directory", "See `app.ts:12`."],
+    ["a URL", "Fetch `https://example.com/a/b.js:12`."],
+    ["an absolute path", "Logged at `/var/log/app/out.log:12`."],
+    ["a home-relative path", "In `~/src/app.ts:12`."],
+    ["a path with no extension", "See `src/Makefile:12`."],
+    ["a stamped citation", "At `src/app.ts:12@a1b2c3d`."],
+    ["a longer code span", "Run `grep -n retry src/app.ts:12`."],
+    ["a time", "Deployed at `10:30`."],
+  ])("ignores %s", (_name, content) => {
+    expect(refs(content)).toEqual([]);
+  });
+
+  it("ignores a reference inside a fenced block", () => {
+    expect(refs(["```", "`src/app.ts:12`", "```"].join("\n"))).toEqual([]);
+  });
+
+  it("never counts a marker line's own citation a second time", () => {
+    const claims = parseClaims(
+      "doc.md",
+      "**Evidence:** `src/app.ts:12` — `const retry = 3;`",
+      { references: true },
+    );
+    expect(claims.map((claim) => claim.kind)).toEqual(["presence"]);
+  });
+
+  it("leaves a malformed marker malformed rather than demoting it to a reference", () => {
+    const claims = parseClaims("doc.md", "**Evidence:** `src/app.ts:12`", { references: true });
+    expect(claims.map((claim) => claim.kind)).toEqual(["malformed"]);
+  });
+});

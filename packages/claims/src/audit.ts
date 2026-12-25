@@ -85,6 +85,9 @@ function anchorText(claim: Claim): string | null {
     // an audit must never dispatch the probe as if it were the author's.
     case "canary":
     case "malformed":
+    // A plain reference is only ever parsed when `check --references` asks for
+    // it; `audit` does not, so this is unreachable and stated for the compiler.
+    case "reference":
       return null;
   }
 }

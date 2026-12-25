@@ -8,6 +8,32 @@ and are headed `action vN.N.N`.
 
 ## Unreleased
 
+`check` can now verify the references an agent writes without being asked.
+
+### Added
+
+- **`check --references`, and the `references` config key.** Off by default.
+  When on, a whole inline code span shaped like `dir/file.ext:LINE`,
+  `dir/file.ext:START-END` or `dir/file.ext:LINE:COL` in prose is checked for a
+  file that exists and a line that is in range. No new verdict: a missing file
+  is `MISSING-FILE`, a line past the end of the file is `UNPINNED`, an escaping
+  path is `UNSAFE-PATH`, and all three fail. A reference carries no quote, so a
+  pass establishes only that the line exists — the report says so, counts
+  references apart from anchors, and never lets one satisfy
+  `--require-markers`.
+- **`summary.references` in `check --format json`.** A new field, so the report
+  stays version 1. It is absent from reports written by an older kernel, and the
+  card treats absent as zero.
+
+### Known limitations
+
+- **The Action does not pass `--references`.** It runs a pinned published
+  kernel, and a flag that kernel does not know is an error. The config key is
+  the way to turn this on in CI, once the pinned version is one that has it.
+- **A bare filename is not a reference.** `app.ts:12` has no directory, and
+  nothing separates it from `example.com:443`, so only a path containing a `/`
+  is checked.
+
 ### kit
 
 `init` places its authoring pointer in your pull request template, so the

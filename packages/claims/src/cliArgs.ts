@@ -53,6 +53,11 @@ export interface CheckArgs {
    * working tree. Exits 2 when HEAD cannot be resolved.
    */
   stamp: boolean;
+  /**
+   * Also check plain `dir/file.ext:LINE` code spans in prose. Off by default;
+   * the config key `references` turns it on for every run.
+   */
+  references: boolean;
 }
 
 export interface AuditArgs {
@@ -152,6 +157,7 @@ const FLAG_OWNERS: ReadonlyMap<string, string> = new Map([
   ["--probing", "check"],
   ["--fix", "check"],
   ["--stamp", "check"],
+  ["--references", "check"],
   ["--format", "check"],
   ["--emit-brief", "audit"],
   ["--extract", "audit"],
@@ -296,12 +302,15 @@ function parseCheck(rawArgv: readonly string[]): CheckArgs {
     probing: false,
     fix: false,
     stamp: false,
+    references: false,
   };
 
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === undefined) continue;
-    if (arg === "--require-markers") {
+    if (arg === "--references") {
+      args.references = true;
+    } else if (arg === "--require-markers") {
       args.requireMarkers = true;
     } else if (arg === "--probing") {
       args.probing = true;

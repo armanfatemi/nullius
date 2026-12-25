@@ -364,6 +364,38 @@ problem this spec closes is unsupported factual claims about observable
 artifacts; whether the evidence supports the decision drawn from it belongs to
 the reviewer layer (see Adoption, the `[false-premise]` severity).
 
+## Plain references — an opt-in floor
+
+Agents write `path:line` references in prose without being asked, and most
+documents that will ever be checked carry those and no anchors. `check
+--references` (or `"references": true` in the config) verifies them too. It is
+off by default, because turning it on makes sentences that were never checked
+start failing.
+
+A reference is a whole inline code span holding a repo-relative path with a
+directory and a file extension, then a line, a range, or a line and column:
+
+```markdown
+The retry lives in `src/app.ts:12`, configured by `src/config.ts:3-9`.
+```
+
+It is checked for exactly two things, because those are the only questions a
+reference with no quote can be asked: does the file exist, and is it long
+enough to have that line. A missing file is `MISSING-FILE`, a line past the end
+is `UNPINNED`, and both fail. There is no leniency for a line that has moved —
+`DRIFT` and `WRONG-LINE` forgive position because the quote still identifies
+real code, and a reference has no quote to fall back on.
+
+**A passing reference is not an anchor.** It establishes that a line exists and
+nothing about what is on it, so the report counts references apart from
+anchors, and a document carrying only references is still unanchored under
+`--require-markers`. A claim that matters still needs an anchor.
+
+What is deliberately not a reference: a bare filename with no directory
+(indistinguishable from a host and port), a URL, an absolute or home-relative
+path, a path with no extension, a span containing anything else, and a
+`path:line@rev` — a stamp belongs on an anchor, which can say what it quoted.
+
 ## Why not transclusion?
 
 The obvious objection: tools already exist that pull real source into a
