@@ -462,6 +462,34 @@ describe("pointer host groups", () => {
     expect(pointerFiles(root).map((f) => f.path)).not.toContain("AGENTS.md");
   });
 
+  // A repository that uses only Gemini or only Copilot used to get the
+  // not-found note and no pointer, so the convention never reached its agent.
+  it.each([["GEMINI.md"], [".github/copilot-instructions.md"]])(
+    "points %s when it is the only agent-instructions file",
+    (host) => {
+      const root = scratch();
+      mkdirSync(join(root, ".github"), { recursive: true });
+      writeFileSync(join(root, host), "# Instructions\n");
+
+      const p = plan(root);
+      applyPlan(p);
+
+      expect(readFileSync(join(root, host), "utf8")).toContain(POINTER_LINE);
+      expect(p.notes.join(" ")).not.toContain("agent-instructions file");
+    },
+  );
+
+  it("still prefers AGENTS.md over the later spellings, and annotates only one", () => {
+    const root = scratch();
+    writeFileSync(join(root, "AGENTS.md"), "# Instructions\n");
+    writeFileSync(join(root, "GEMINI.md"), "# Also instructions\n");
+
+    applyPlan(plan(root));
+
+    expect(readFileSync(join(root, "AGENTS.md"), "utf8")).toContain(POINTER_LINE);
+    expect(readFileSync(join(root, "GEMINI.md"), "utf8")).not.toContain(POINTER_LINE);
+  });
+
   it("reports a missing group even when another group matched", () => {
     const root = scratch();
     writeFileSync(join(root, "CLAUDE.md"), "# Instructions\n");

@@ -50,6 +50,12 @@ is what makes that reachable at all.
   `init` never creates the file and never rewrites the rest of it; if you have
   no template, the not-found note prints the line for you to place by hand.
 
+- **`GEMINI.md` and `.github/copilot-instructions.md` are pointer hosts.** They
+  join `CLAUDE.md` and `AGENTS.md` in the agent-instructions group, tried in
+  that order, so a repository that uses only Gemini or only Copilot gets the
+  pointer where it used to get a not-found note. Still at most one file in the
+  group is touched, and the first two keep their positions.
+
 #### Changed
 
 - **Pointer hosts are now groups, and every group is visited.** Previously
