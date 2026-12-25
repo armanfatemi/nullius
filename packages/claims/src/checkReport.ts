@@ -69,6 +69,12 @@ export interface CheckRun {
   checked: number;
   presenceAnchors: number;
   absenceAnchors: number;
+  /**
+   * Plain `path:line` references checked (`check --references`). Counted apart
+   * from `checked`, and never a grounding marker: a document carrying only
+   * references is still on the `unanchored` list.
+   */
+  references: number;
   /** Failing results — parsed and guard — decided by `isFailure`, never by naming verdicts. */
   failures: number;
   /** `--require-markers` was set and at least one document carried no marker. */
@@ -104,6 +110,11 @@ export function allResults(document: CheckedDocument): ClaimResult[] {
   return document.guard === null ? document.results : [document.guard, ...document.results];
 }
 
+/** A document's grounding markers: its parsed results, minus plain references. */
+export function anchorCount(document: CheckedDocument): number {
+  return document.results.filter((result) => result.claim.kind !== "reference").length;
+}
+
 export function countFailures(results: readonly ClaimResult[]): number {
   return results.filter((result) => isFailure(result.verdict)).length;
 }
@@ -124,15 +135,21 @@ export function summarize(
   let failures = 0;
   let guardFired = false;
   let stampsUnhonoured = 0;
+  let references = 0;
 
   for (const document of documents) {
     // The guard is not a grounding marker: density reports what the AUTHOR
     // anchored, so a canary must not lift a document off the no-anchors list.
-    if (document.results.length === 0) {
+    // Neither is a plain reference: it asserts that a line exists, not what is
+    // on it, so a document with references and no anchors is still unanchored
+    // and cannot satisfy `--require-markers`.
+    const anchors = anchorCount(document);
+    if (anchors === 0) {
       unanchored.push({ doc: document.doc, lines: document.lines });
     }
     if (document.guard !== null) guardFired = true;
-    checked += document.results.length;
+    checked += anchors;
+    references += document.results.length - anchors;
     presenceAnchors += document.claims.filter((claim) => claim.kind === "presence").length;
     absenceAnchors += document.claims.filter((claim) => claim.kind === "absence").length;
     failures += countFailures(allResults(document));
@@ -150,6 +167,7 @@ export function summarize(
     checked,
     presenceAnchors,
     absenceAnchors,
+    references,
     failures,
     // The floor is per DOCUMENT, not per run: one anchored document must never
     // license every other document in the glob to carry none.
@@ -199,6 +217,8 @@ export function describe(result: ClaimResult): string {
       // The rev is shown: which commit an anchor was settled against is the
       // difference between "this failed" and "this used to be true".
       return citation(claim);
+    case "reference":
+      return `${claim.path}:${claim.line}${claim.endLine === undefined ? "" : `-${claim.endLine}`} (reference)`;
     case "absence":
       return `${claim.command} → ${claim.expectedCount}`;
     case "moment":
@@ -260,6 +280,12 @@ export interface ReportSummary {
   unanchored: UnanchoredDocument[];
   presenceAnchors: number;
   absenceAnchors: number;
+  /**
+   * Plain `path:line` references checked. Zero unless `--references` was on.
+   * Optional on the type because a report written by a kernel older than this
+   * field is still a valid version-1 document, and the card renders those.
+   */
+  references?: number;
   /** Count per verdict, over every result in `documents` (guard included). */
   verdicts: Partial<Record<Verdict, number>>;
   failures: number;
@@ -385,6 +411,7 @@ export function buildReport(run: CheckRun): CheckReport {
       unanchored: run.unanchored,
       presenceAnchors: run.presenceAnchors,
       absenceAnchors: run.absenceAnchors,
+      references: run.references,
       verdicts,
       failures: run.failures,
       stampsUnhonoured: run.stampsUnhonoured,
@@ -526,19 +553,25 @@ export function renderCard(report: CheckReport, options: CardOptions = {}): stri
       `| ✅ clear | Do all matched documents carry grounding markers? | ${String(s.documents)}/${String(s.documents)} carry markers |`,
     );
   }
-  if (totalChecked === 0) {
+  // References join the anchors in this row only: they are claims that were
+  // checked, and a failing one must not sit under "nothing checked". The
+  // headline and the marker row above stay about anchors.
+  const references = s.references ?? 0;
+  const totalClaims = totalChecked + references;
+  if (totalClaims === 0) {
     out.push("| ⚪ not recorded | Are all cited claims verified? | nothing checked |");
   } else if (s.failures > 0) {
     out.push(
-      `| ⚠️ look | Are all cited claims verified? | ${String(s.failures)} failing of ${String(totalChecked)} |`,
+      `| ⚠️ look | Are all cited claims verified? | ${String(s.failures)} failing of ${String(totalClaims)} |`,
     );
   } else {
-    out.push(`| ✅ clear | Are all cited claims verified? | 0 failing of ${String(totalChecked)} |`);
+    out.push(`| ✅ clear | Are all cited claims verified? | 0 failing of ${String(totalClaims)} |`);
   }
   out.push("");
   const verdicts = Object.entries(s.verdicts).sort((a, b) => a[0].localeCompare(b[0]));
   out.push(
     `${String(s.presenceAnchors)} presence, ${String(s.absenceAnchors)} absence ${plural(totalChecked, "anchor")} checked. ` +
+      (references > 0 ? `${String(references)} plain ${plural(references, "reference")} checked. ` : "") +
       `Verdicts: ${verdicts.length === 0 ? "none" : verdicts.map(([v, n]) => `${escapeCell(v)} ${String(n)}`).join(", ")}.`,
   );
 

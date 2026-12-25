@@ -106,6 +106,12 @@ describe("parseCli — check", () => {
     expect(parse("check", "--fix", "--stamp", "a.md")).toMatchObject({ fix: true, stamp: true });
   });
 
+  it("parses --references, off by default, and names check as its owner", () => {
+    expect(parse("check", "a.md")).toMatchObject({ references: false });
+    expect(parse("check", "--references", "a.md")).toMatchObject({ references: true, globs: ["a.md"] });
+    expect(() => parse("audit", "doc.md", "--references")).toThrow(/check/);
+  });
+
   it("names check as the owner when --fix or --stamp lands on another command", () => {
     expect(() => parse("audit", "doc.md", "--fix")).toThrow(
       /--fix is an option of `check`, not `audit`/,

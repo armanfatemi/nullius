@@ -3,6 +3,7 @@ import {
   existsSync,
   chmodSync,
   copyFileSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -970,5 +971,80 @@ describe("witness survey — post-review fixes", () => {
     // was a directory — but it arrives as a message, not a stack.
     expect(result.stderr).toContain("EISDIR");
     expect(result.output).not.toMatch(/at .*\.js:\d+/);
+  });
+});
+
+suite("CLI characterization — check --references", () => {
+  /** A scratch repo: one source file of three lines, and a document citing it. */
+  function repo(docLines: readonly string[], config?: object): string {
+    const root = scratch("nullius-refs-");
+    mkdirSync(join(root, "src"));
+    writeFileSync(join(root, "src", "app.ts"), "one\ntwo\nthree\n");
+    writeDoc(root, "doc.md", docLines);
+    if (config !== undefined) {
+      writeFileSync(join(root, "nullius.config.json"), JSON.stringify(config));
+    }
+    return root;
+  }
+
+  const DOC = [
+    "The retry lives in `src/app.ts:2`.",
+    "The old path was `src/gone.ts:9`, and `src/app.ts:40` is past the end.",
+  ];
+
+  it("ignores plain references without the flag", () => {
+    const result = runIn(repo(DOC), "check", "doc.md");
+
+    expect(result.code).toBe(0);
+    expect(result.output).not.toContain("MISSING-FILE");
+    expect(result.output).not.toContain("reference");
+  });
+
+  it("checks them with the flag, failing a missing file and a line past the end", () => {
+    const result = runIn(repo(DOC), "check", "doc.md", "--references");
+
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("0 anchor(s), 3 reference(s)");
+    expect(result.output).toMatch(/OK\s+doc\.md:1\s+src\/app\.ts:2 \(reference\)/);
+    expect(result.output).toMatch(/MISSING-FILE\s+doc\.md:2\s+src\/gone\.ts:9 \(reference\)/);
+    expect(result.output).toMatch(/UNPINNED\s+doc\.md:2\s+src\/app\.ts:40 \(reference\)/);
+    expect(result.output).toContain("2 unverified claim(s).");
+  });
+
+  it("is switched on by the config key as well", () => {
+    const result = runIn(repo(DOC, { references: true }), "check", "doc.md");
+
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("MISSING-FILE");
+  });
+
+  it("says what a passing reference does and does not establish", () => {
+    const result = runIn(repo(["See `src/app.ts:2`."]), "check", "doc.md", "--references");
+
+    expect(result.code).toBe(0);
+    expect(result.output).toContain("1 plain reference(s) checked");
+    expect(result.output).toContain("nothing was quoted");
+  });
+
+  it("never lets a reference satisfy --require-markers", () => {
+    const result = runIn(
+      repo(["See `src/app.ts:2`."]),
+      "check",
+      "doc.md",
+      "--references",
+      "--require-markers",
+    );
+
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("carry no grounding markers");
+  });
+
+  it("reports the count in --format json", () => {
+    const result = runIn(repo(DOC), "check", "doc.md", "--references", "--format", "json");
+    const report = JSON.parse(result.stdout) as {
+      summary: { references: number; failures: number; presenceAnchors: number };
+    };
+
+    expect(report.summary).toMatchObject({ references: 3, failures: 2, presenceAnchors: 0 });
   });
 });

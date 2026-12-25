@@ -94,8 +94,29 @@ export interface CanaryClaim {
   source: SourceLocation;
 }
 
+/**
+ * A plain `path:line` mention in prose — no `**Evidence:**` marker and no
+ * quote. Only extracted when the caller opts in (`ParseOptions.references`),
+ * and never a grounding marker: it asserts that a location exists, which is
+ * far less than an anchor asserts, and must not satisfy the marker floor.
+ */
+export interface ReferenceClaim {
+  kind: "reference";
+  path: string;
+  line: number;
+  /** Last line of a `path:START-END` range. Absent for a single line. */
+  endLine?: number;
+  source: SourceLocation;
+}
+
+export interface ParseOptions {
+  /** Also extract plain `path:line` code spans as `reference` claims. Default false. */
+  references?: boolean;
+}
+
 export type Claim =
   | PresenceClaim
+  | ReferenceClaim
   | AbsenceClaim
   | MomentClaim
   | MalformedClaim
@@ -134,6 +155,41 @@ const ABSENCE =
 
 // **Binds at:** `moment-id`  (backticks optional)
 const MOMENT = /^\s*(?:[-*+]\s+|\d+[.)]\s+)?\*\*Binds at:\*\*\s*`?([a-z][a-z-]*)`?\s*$/;
+
+// A whole inline code span holding `dir/file.ext:LINE`, `:LINE-END` or
+// `:LINE:COL`. Deliberately narrow, because prose is full of things shaped like
+// `word:number` that are not citations (`localhost:3000`, `node:20`, `10:30`):
+//
+// - the span is the reference and nothing else, so a command line or a
+//   sentence in backticks is never mined for one;
+// - the path must contain a `/` and end in a file extension, which is what
+//   separates `src/app.ts:12` from a host and port;
+// - a URL, an absolute path and a home-relative path are not repo-relative
+//   claims and are left alone rather than failed.
+//
+// An `@rev` suffix does not match: a stamped citation is an Evidence Anchor's
+// job, and a reference that cannot say what it quoted has nothing to settle
+// against a commit.
+const REFERENCE = /(?<!`)`([^`\s:]+):(\d+)(?:-(\d+)|:\d+)?`(?!`)/g;
+const REFERENCE_PATH = /^(?![/~])(?!.*:\/\/)(?:[^/]+\/)+[^/]*\.[A-Za-z][A-Za-z0-9]{0,7}$/;
+
+function referencesIn(raw: string, source: SourceLocation): ReferenceClaim[] {
+  const found: ReferenceClaim[] = [];
+  for (const match of raw.matchAll(REFERENCE)) {
+    const [, rawPath, line, endLine] = match;
+    if (rawPath === undefined || line === undefined) continue;
+    const path = rawPath.startsWith("./") ? rawPath.slice(2) : rawPath;
+    if (!REFERENCE_PATH.test(path)) continue;
+    found.push({
+      kind: "reference",
+      path,
+      line: Number.parseInt(line, 10),
+      ...(endLine !== undefined ? { endLine: Number.parseInt(endLine, 10) } : {}),
+      source,
+    });
+  }
+  return found;
+}
 
 // A fence opener/closer: three or more backticks or tildes at line start.
 const FENCE = /^\s*(`{3,}|~{3,})/;
@@ -329,7 +385,11 @@ export function rewriteMarker(
   return `${line.slice(0, marker.spanStart)}:${newLine}${newRev}${line.slice(marker.spanEnd)}`;
 }
 
-export function parseClaims(doc: string, content: string): Claim[] {
+export function parseClaims(
+  doc: string,
+  content: string,
+  options: ParseOptions = {},
+): Claim[] {
   const claims: Claim[] = [];
   const lines = content.split("\n");
   /** The fence we are currently inside, or null. */
@@ -407,7 +467,12 @@ export function parseClaims(doc: string, content: string): Claim[] {
       continue;
     }
 
-    if (!EVIDENCE_PREFIX.test(raw)) continue;
+    if (!EVIDENCE_PREFIX.test(raw)) {
+      // Prose only. A marker line's own `path:line` is already the anchor (or
+      // already `malformed`), so it is never counted a second time here.
+      if (options.references === true) claims.push(...referencesIn(raw, source));
+      continue;
+    }
 
     // Absence is tried first: a presence citation always has a `:LINE` inside
     // the first backtick pair, so the two shapes cannot both match.

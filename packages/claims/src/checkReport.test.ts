@@ -246,6 +246,7 @@ describe("renderJson — the Decision 5 schema", () => {
       unanchored: [{ doc: "docs/b.md", lines: 57 }],
       presenceAnchors: 3,
       absenceAnchors: 1,
+      references: 0,
       verdicts: { ok: 2, drift: 1, fabricated: 1, "canary-present": 1 },
       failures: 2,
       // Nothing in this fixture is stamped, so the count is 0 and the clone was
@@ -533,3 +534,68 @@ describe("unhonoured stamps are reported, and never change the exit code", () =>
   });
 });
 
+
+describe("plain references are counted apart from grounding markers", () => {
+  const reference = (line: number, verdict: Verdict, detail = ""): ClaimResult => ({
+    claim: { kind: "reference", path: "src/a.ts", line, source: { doc: "docs/r.md", line } },
+    verdict,
+    detail,
+  });
+  function referencesOnly(results: ClaimResult[]): CheckedDocument {
+    return {
+      doc: "docs/r.md",
+      lines: 10,
+      claims: results.map((result) => result.claim),
+      results,
+      guard: null,
+      plan: null,
+    };
+  }
+
+  it("leaves a document with only references on the unanchored list", () => {
+    const run = summarize([referencesOnly([reference(3, "ok")])], true);
+    expect(run.unanchored).toEqual([{ doc: "docs/r.md", lines: 10 }]);
+    // The floor is about anchors. A reference says a line exists, which must
+    // not be enough to pass a gate that asks whether the author quoted code.
+    expect(run.markerFloorFailed).toBe(true);
+    expect(run.checked).toBe(0);
+    expect(run.references).toBe(1);
+  });
+
+  it("counts a failing reference as a failure", () => {
+    const run = summarize(
+      [referencesOnly([reference(3, "ok"), reference(4, "missing-file", "no such file: src/a.ts")])],
+      false,
+    );
+    expect(run.references).toBe(2);
+    expect(run.failures).toBe(1);
+    expect(exitCode(run)).toBe(1);
+  });
+
+  it("does not let references inflate the anchor counts of an anchored document", () => {
+    const document = anchored();
+    const run = summarize(
+      [{ ...document, results: [...document.results, reference(30, "ok")] }],
+      false,
+    );
+    expect(run.checked).toBe(PARSED.length);
+    expect(run.references).toBe(1);
+    expect(run.unanchored).toEqual([]);
+  });
+
+  it("shows a failing reference on the card instead of 'nothing checked'", () => {
+    const card = renderCard(
+      buildReport(
+        summarize([referencesOnly([reference(4, "missing-file", "no such file: src/a.ts")])], false),
+      ),
+    );
+    expect(card).toContain("1 failing of 1");
+    expect(card).toContain("1 plain reference checked.");
+    expect(card).not.toContain("nothing checked");
+  });
+
+  it("publishes the count in the JSON summary", () => {
+    const report = buildReport(summarize([referencesOnly([reference(3, "ok")])], false));
+    expect(report.summary.references).toBe(1);
+  });
+});

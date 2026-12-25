@@ -17,6 +17,7 @@ import {
 } from "./checkClaims";
 import {
   allResults,
+  anchorCount,
   citation,
   countFailures,
   describe,
@@ -127,6 +128,10 @@ const CHECK_HELP = `nullius check [globs...]
     --fix               repoint DRIFT / WRONG-LINE anchors that carry no @rev to
                         the line their quote uniquely matches; stamped anchors
                         are never moved
+    --references        also check plain \`dir/file.ext:LINE\` code spans in prose
+                        for a file that exists and a line that is in range;
+                        they are not grounding markers and never satisfy
+                        --require-markers
     --stamp             add @<head> to unstamped anchors that hold at HEAD as
                         well as in the working tree; exits 2 when HEAD cannot
                         be resolved
@@ -971,6 +976,7 @@ function runWitnessReport(args: WitnessArgs): number {
       probing: false,
       fix: false,
       stamp: false,
+      references: config.references === true,
     };
     const options: CheckOptions = {};
     if (config.moments !== undefined) options.moments = config.moments;
@@ -1409,7 +1415,12 @@ function runCheck(args: CheckArgs): number {
     process.cwd(),
   );
 
-  const run = collectCheck(docs, args, deps, options, activeCanary, head);
+  // The flag and the config key are one switch; either turns it on.
+  const effective: CheckArgs = {
+    ...args,
+    references: args.references || config.references === true,
+  };
+  const run = collectCheck(docs, effective, deps, options, activeCanary, head);
 
   // An unreadable registry fails closed below; the JSON report must carry the
   // same reason, so it is known before the document is written.
@@ -1484,7 +1495,7 @@ function collectCheck(
   for (const doc of docs) {
     const content = readFileSync(doc, "utf8");
     const lines = content.split("\n").length;
-    const claims = parseClaims(doc, content);
+    const claims = parseClaims(doc, content, { references: args.references });
     const results = checkClaims(claims, deps, options);
     const guard =
       activeCanary !== null && !args.probing
@@ -1534,13 +1545,19 @@ function renderHumanDocuments(run: CheckRun): void {
     if (results.length === 0) continue;
 
     console.log(
-      `--- ${document.doc} — ${document.results.length} anchor(s) / ${document.lines} lines`,
+      `--- ${document.doc} — ${anchorCount(document)} anchor(s)${referenceSuffix(document)} / ${document.lines} lines`,
     );
     report(results);
     // AFTER the verdict report for the document, so the run reads "here is
     // what was found; here is what was changed".
     if (document.plan !== null) reportRewrites(document.doc, document.plan);
   }
+}
+
+/** `, N reference(s)` for a document that had any; empty otherwise, so a run without --references prints what it always did. */
+function referenceSuffix(document: CheckedDocument): string {
+  const references = document.results.length - anchorCount(document);
+  return references === 0 ? "" : `, ${references} reference(s)`;
 }
 
 /** Human renderer, second half: density, counts, and the closing verdict. */
@@ -1569,6 +1586,13 @@ function renderHumanSummary(run: CheckRun): void {
   if (run.checked > 0) {
     console.log(
       `${run.presenceAnchors} presence anchor(s), ${run.absenceAnchors} search anchor(s).`,
+    );
+  }
+  // Counted apart, and said to be what they are: a reference that resolved
+  // establishes that a line exists, never what is on it.
+  if (run.references > 0) {
+    console.log(
+      `${run.references} plain reference(s) checked — file and line exist; nothing was quoted, so nothing more is established.`,
     );
   }
 

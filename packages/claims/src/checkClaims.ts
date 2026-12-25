@@ -577,6 +577,59 @@ function checkUnstamped(
     : { claim, verdict, detail, foundLine };
 }
 
+/**
+ * A plain `path:line` reference: no quote, so the only questions with a
+ * deterministic answer are whether the file exists and whether it is long
+ * enough to have that line. Both fail when the answer is no.
+ *
+ * No verdict is added for this. `missing-file` is the same fact it is for an
+ * anchor, and a line past the end of the file is `unpinned` in exactly the
+ * sense that verdict already has — the reference has no quote, so once the
+ * line number identifies nothing, neither half of it does.
+ *
+ * There is deliberately no leniency for position here, unlike `drift` and
+ * `wrong-line`. Those forgive a moved line because the quote still identifies
+ * real code. A reference carries no quote to fall back on, so a pass means
+ * only "that line exists" and says nothing about what is on it.
+ */
+function checkReference(
+  claim: Extract<Claim, { kind: "reference" }>,
+  deps: CheckDeps,
+): ClaimResult {
+  const pathVerdict = isSafeRepoPath(claim.path);
+  if (!pathVerdict.safe) {
+    return {
+      claim,
+      verdict: "unsafe-path",
+      detail: `not read — ${pathVerdict.reason}`,
+    };
+  }
+  const lines = deps.readFileLines(claim.path);
+  if (lines === null) {
+    return {
+      claim,
+      verdict: "missing-file",
+      detail: `no such file: ${claim.path}`,
+    };
+  }
+  // A file ending in a newline splits to a trailing empty element that is not
+  // a line anyone can cite.
+  const count =
+    lines.length > 0 && lines[lines.length - 1] === "" ? lines.length - 1 : lines.length;
+  const last = claim.endLine ?? claim.line;
+  if (claim.line < 1 || last < claim.line || last > count) {
+    return {
+      claim,
+      verdict: "unpinned",
+      detail:
+        last < claim.line
+          ? `range ${claim.line}-${last} ends before it starts — the reference identifies nothing`
+          : `${claim.path} has ${count} line(s), so line ${last < 1 ? claim.line : last} does not exist — the reference identifies nothing`,
+    };
+  }
+  return { claim, verdict: "ok", detail: "" };
+}
+
 function checkPresence(
   claim: Extract<Claim, { kind: "presence" }>,
   deps: CheckDeps,
@@ -737,6 +790,8 @@ export function checkClaims(
     switch (claim.kind) {
       case "presence":
         return checkPresence(claim, deps, driftWindow, minAnchorChars);
+      case "reference":
+        return checkReference(claim, deps);
       case "absence":
         return checkAbsence(claim, deps, relaxedControl);
       case "moment":

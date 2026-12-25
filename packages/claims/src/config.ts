@@ -34,6 +34,13 @@ export interface ClaimsConfig {
    * against a search that is simply pointed at nothing. Default true.
    */
   relaxedControl?: boolean;
+  /**
+   * Also check plain `dir/file.ext:LINE` code spans in prose — the references
+   * agents write without being asked — for a file that exists and a line that
+   * is in range. Same as `check --references`. Default false: turning it on
+   * makes sentences that were never checked start failing.
+   */
+  references?: boolean;
   /** Wall-clock budget for a single absence search, in milliseconds. Default 10000. */
   searchTimeoutMs?: number;
   /**
@@ -82,6 +89,7 @@ const KNOWN_KEYS = new Set([
   "ciCaughtMoments",
   "minAnchorChars",
   "relaxedControl",
+  "references",
   "searchTimeoutMs",
   "configVersion",
   "oracles",
@@ -213,6 +221,14 @@ export function parseConfig(json: unknown, path: string): ClaimsConfig {
       throw new Error(`${path}: 'relaxedControl' must be a boolean`);
     }
     config.relaxedControl = relaxedControl;
+  }
+
+  const references = record["references"];
+  if (references !== undefined) {
+    if (typeof references !== "boolean") {
+      throw new Error(`${path}: 'references' must be a boolean`);
+    }
+    config.references = references;
   }
 
   return config;

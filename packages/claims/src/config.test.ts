@@ -86,6 +86,11 @@ describe("parseConfig — checker tuning keys", () => {
     expect(() => parseConfig(json, "c.json")).toThrow();
   });
 
+  it("accepts references and rejects a non-boolean one", () => {
+    expect(parseConfig({ references: true }, "c.json")).toEqual({ references: true });
+    expect(() => parseConfig({ references: "yes" }, "c.json")).toThrow(/must be a boolean/);
+  });
+
   it("rejects a non-boolean relaxedControl", () => {
     expect(() => parseConfig({ relaxedControl: "yes" }, "c.json")).toThrow(
       /must be a boolean/,

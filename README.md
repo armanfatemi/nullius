@@ -405,6 +405,7 @@ read.
 | Flag | What it does |
 | --- | --- |
 | `--require-markers` | Fail when any matched document carries no grounding markers (floor is per document) |
+| `--references` | Also check plain `dir/file.ext:LINE` code spans in prose — the references an agent writes unprompted — for a file that exists and a line in range. Off by default; `"references": true` in the config turns it on. They are not grounding markers and never satisfy `--require-markers` |
 | `--fix` | Repoint `DRIFT` / `WRONG-LINE` anchors that carry no `@rev` to the line their quote uniquely matches. Stamped anchors are never moved |
 | `--stamp` | Add `@<head>` to unstamped anchors that hold at HEAD as well as in the working tree. A locally failing anchor is never stamped |
 | `--format json` | One version-tagged JSON document on stdout and nothing else |
