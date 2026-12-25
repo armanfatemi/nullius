@@ -59,7 +59,8 @@ staying quiet:
 ```
 
 **2. Pointers, not rendered content, in files you own.** Managed content lives
-in kit-owned files under `.nullius/`. Your CLAUDE.md or AGENTS.md gets one
+in kit-owned files under `.nullius/`. Your agent-instructions file (CLAUDE.md, AGENTS.md, GEMINI.md or
+`.github/copilot-instructions.md`, whichever comes first) gets one
 line pointing at it — appended once by `init`, with the rest of the file copied
 through untouched. `init` never creates such a file; inventing someone's
 agent-instructions file is not this tool's decision.
