@@ -126,7 +126,7 @@ export const PROFILES: readonly Profile[] = [
     strictCi: false,
     artifacts: [CONFIG, KIT_CONFIG, WORKFLOW, AUTHORING_POINTER],
     manualSteps: [
-      "Point your agents' instructions at nullius.authoring.md (CLAUDE.md, AGENTS.md, or Cursor rules) — one line, so nothing needs merging on upgrade.",
+      "Point your agents' instructions at nullius.authoring.md (CLAUDE.md, AGENTS.md, GEMINI.md, Copilot instructions, or Cursor rules) — one line, so nothing needs merging on upgrade.",
       ...CLAUDE_CODE_STEPS,
     ],
   },
@@ -143,7 +143,7 @@ export const PROFILES: readonly Profile[] = [
     strictCi: true,
     artifacts: [CONFIG, KIT_CONFIG, WORKFLOW, AUTHORING_POINTER],
     manualSteps: [
-      "Point your agents' instructions at nullius.authoring.md (CLAUDE.md, AGENTS.md, or Cursor rules) — one line, so nothing needs merging on upgrade.",
+      "Point your agents' instructions at nullius.authoring.md (CLAUDE.md, AGENTS.md, GEMINI.md, Copilot instructions, or Cursor rules) — one line, so nothing needs merging on upgrade.",
       ...CLAUDE_CODE_STEPS,
     ],
   },

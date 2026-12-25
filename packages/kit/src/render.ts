@@ -301,7 +301,11 @@ interface PointerGroup {
  */
 const POINTER_HOSTS: readonly PointerGroup[] = [
   {
-    hosts: ["CLAUDE.md", "AGENTS.md"],
+    // Four spellings of one thing, in the order a repository is most likely to
+    // treat as primary. `AGENTS.md` is what Codex, Cursor and most other
+    // harnesses read; `GEMINI.md` and Copilot's instructions file are here so a
+    // repository that has only one of those gets a pointer instead of a note.
+    hosts: ["CLAUDE.md", "AGENTS.md", "GEMINI.md", ".github/copilot-instructions.md"],
     line: POINTER_LINE,
     label: "agent-instructions file",
   },
