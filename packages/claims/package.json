@@ -1,6 +1,6 @@
 {
   "name": "@nullius-inverba/claims",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Deterministic checks on AI-written code \u2014 re-verify every cited claim, validate run journals, flag weakened tests. No model in the verification path.",
   "license": "MIT",
   "author": "Arman Fatemi",
