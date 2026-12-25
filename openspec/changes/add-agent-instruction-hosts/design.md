@@ -4,7 +4,11 @@
 
 The two new hosts join the agent-instructions group rather than forming groups
 of their own. A group is several spellings of one thing, visited in order, and
-a missing group prints a note. Separate groups would print a not-found note for
+a missing group prints a note:
+
+**Evidence:** `packages/kit/src/render.ts:268@e0d957b` — ` * A GROUP is several spellings of one thing; the first present wins. Groups are`
+
+Separate groups would print a not-found note for
 every harness a repository does not use, and would annotate every instructions
 file in a repository that keeps several.
 
