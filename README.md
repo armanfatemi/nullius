@@ -40,17 +40,24 @@ ways nobody catches, because every reviewer checks whether the plan is good, not
 whether its premises are true.
 
 **Most tools review the code your agent produced. nullius reviews how it got
-there.** It is a **CLI**, a **Claude Code plugin**, and a **GitHub Action** that:
+there.** It is a **CLI** and a **GitHub Action** that do three things in any
+repository, whatever agent wrote the change:
 
 - **re-open every file your agent cited** and confirm the quoted line is really
-  there — in CI, and before you approve a plan;
-- **record what a session actually dispatched**, from harness hooks the agent
-  cannot decline, as JSONL in your own repo — nothing leaves your machine;
+  there — [`check`](#check), in CI and before you approve a plan;
+- **check the PR description the same way** — the [Action](#action)'s `pr-body`
+  lane, on by default, on the first PR from someone who has never heard of
+  nullius;
 - **flag tests and graders that got weaker** across a branch, and make somebody
-  say why.
+  say why — [`oracle`](#oracle).
 
 No model grades any of it. Every verdict is code re-reading the file, so you can
 re-run it and get the same answer.
+
+**That is the core, and it is where to start.** Everything else here — session
+recording, claim audits, harness wiring, review canaries — is
+[experimental](#experimental): it works and this repository uses it daily, but
+it assumes Claude Code and its interfaces still move.
 
 ```sh
 npx -y @nullius-inverba/claims demo   # watch it catch a fabricated citation, ~10 seconds
@@ -70,12 +77,12 @@ you can read one and stop.
 | 🛡️ **maintain an open-source repo** taking agent-written PRs | Process artifacts to check, instead of a PR description to trust | [For maintainers](#maintainers) |
 | ✅ worry your **tests are being edited to pass** | Weakened graders raised as an obligation someone has to discharge | [`oracle`](#oracle) |
 | 🔀 have agents write **PR descriptions** | "Safe — nothing else reads this field" becomes a checkable claim | [GitHub Action](#action) |
-| 💬 **just ask the agent to do things** | A retrofit lane — no doc culture required | [`audit`](#audit) |
-| 📝 use **plan mode** (Claude Code) | Plans verified *before* you hit approve | [plugin](#plugin) → [`check`](#check) |
-| 🤖 run **multi-agent sessions** | A journal of what the harness actually did, not what it says it did | [plugin](#plugin) → [`witness`](#witness) |
 | 📐 have a **spec / RFC / ADR culture** | Fabricated premises die at authoring time; CI becomes a drift alarm | [`check`](#check) + [Action](#action) |
-| 🧩 maintain **agent harness config** (skills, subagents, hooks) | Dangling references caught before they silently no-op | [`wiring`](#wiring) |
-| 🧪 run **agent code review** | Proof the review pipeline is alive, rather than the assumption | [`canary`](#canary) |
+| 📝 use **plan mode** (Claude Code) | Plans verified *before* you hit approve | [plugin](#plugin) → [`check`](#check) |
+| 💬 **just ask the agent to do things** | A retrofit lane — no doc culture required | [`audit`](#audit) · experimental |
+| 🤖 run **multi-agent sessions** | A journal of what the harness actually did, not what it says it did | [plugin](#plugin) → [`witness`](#witness) · experimental |
+| 🧩 maintain **agent harness config** (skills, subagents, hooks) | Dangling references caught before they silently no-op | [`wiring`](#wiring) · experimental |
+| 🧪 run **agent code review** | Proof the review pipeline is alive, rather than the assumption | [`canary`](#canary) · experimental |
 
 ---
 
@@ -281,12 +288,26 @@ recorder and validator, so the last line is a verdict you can re-run.
 Seven commands, one binary. Each asks a question that has a deterministic
 answer — which is why none of them needs a model to decide anything.
 
-| Verb | The question it answers | Is a model involved? |
+Two of them are the core. They need no plugin, no harness and no cooperation
+from whoever wrote the change, and they are the ones to adopt first:
+
+| Core verb | The question it answers | Is a model involved? |
 | --- | --- | --- |
 | [🔍 `check`](#check) | Did the author actually look? | **No.** It opens the file |
+| [📉 `oracle`](#oracle) | Did the thing that grades the work get weaker, and did anybody say why? | **No.** A range diff against declared globs |
+
+<a id="experimental"></a>
+
+The other five are **experimental**. They are real, tested and in daily use in
+this repository, but they were built for one pipeline on one harness: most
+assume Claude Code, their file formats and flags still change between releases,
+and nobody outside this repository has yet reported running them. Try them once
+the core has earned its place.
+
+| Experimental verb | The question it answers | Is a model involved? |
+| --- | --- | --- |
 | [⚖️ `audit`](#audit) | Is the claim true? | Proposes only — `check` disposes |
 | [📓 `witness`](#witness) | Did the checking actually happen? | **No.** A run's own journal, validated |
-| [📉 `oracle`](#oracle) | Did the thing that grades the work get weaker, and did anybody say why? | **No.** A range diff against declared globs |
 | [🔌 `wiring`](#wiring) | Do the harness's references point at things that exist? | **No.** Resolution against the filesystem |
 | [📋 `rules`](#rules) | Which rules apply to these paths, and are they grounded? | **No.** Glob matching, then anchor verification |
 | [🐤 `canary`](#canary) | Is the review pipeline that should catch this actually alive? | **No.** A registered plant, then a string search |
@@ -415,9 +436,82 @@ read.
 
 ---
 
+<a id="oracle"></a>
+
+### 📉 `oracle` — did the graders get weaker?
+
+**What it does.** Classifies every changed path across a git range against the
+`oracles` globs you declare. `deleted`, `skipped` and `weakened` raise an
+**obligation**, discharged by a witness-journal `decision` naming the same
+`{path, change}` pair. Everything else is listed and raises nothing.
+
+**Why it matters.** This is the question the other verbs cannot ask: **the
+artifact that decides whether work is done is writable by the thing being
+measured.** When a change makes a test fail there are two ways back to green,
+and they produce identical output — fix the code, or fix the test.
+
+Editing the test is *frequently correct*, so the check is not "did the oracle
+change" but **was the change accounted for**. Git is the source rather than the
+journal's own `mutation` records, because those come from hooks that watch
+editing tools only: a `rm`, a `git rm`, or a script-driven deletion leaves no
+record — and deletion is the highest-risk edit there is.
+
+**Useful if you** let agents modify tests · maintain golden files or snapshots ·
+have ever merged a green PR that got green by deleting an assertion.
+
+```sh
+npx -y @nullius-inverba/claims oracle main...HEAD --journal .nullius/runs/latest.jsonl
+```
+
+```json
+{ "oracles": [{ "glob": "test/**/*.test.ts", "weakening": "\\bexpect\\(" }] }
+```
+
+Don't want to hand-write that block? `npx -y @nullius-inverba/kit init --interactive`
+detects your test framework and proposes it for you — you still accept, edit,
+or skip it, never a silent guess. See [Quickstart](#quickstart).
+
+#### Two honest limits
+
+`weakened` is a declared pattern's match count compared across two revisions,
+not a parsed syntax tree.
+
+- A refactor merging two assertions into one is a **false positive**.
+- An assertion gutted from `expect(x).toEqual(full)` to `expect(x).toBeDefined()`
+  is a **false negative** the count cannot see.
+
+It catches deletion-shaped weakening, which is the common case, and never
+pretends to catch the rest — which is why it is advisory by default, and why
+the message names the pattern and both counts, so a false positive is
+dismissible in seconds.
+
+And a project that declares no `oracles` is **told so** rather than shown a
+clean zero:
+
+```
+no `oracles` declared in nullius.config.json — this run checked nothing.
+  An unconfigured project and a project whose oracle held still are different
+  facts, and only one of them is evidence.
+```
+
+<details>
+<summary>⚙️ <strong>Flags</strong></summary>
+
+| Flag | What it does |
+| --- | --- |
+| `--journal <path>` | Journal to read justifications from. Omitted, none is read — and the run says so rather than reporting a clean zero |
+| `--strict` | Also fail on `UNJUSTIFIED-ORACLE-CHANGE`, which is advisory by default. `MALFORMED-JUSTIFICATION` fails either way — a mistyped class is an authoring error |
+
+</details>
+
+---
+
 <a id="audit"></a>
 
 ### ⚖️ `audit` — is the claim *true*?
+
+> [!NOTE]
+> [Experimental.](#experimental) Adopt [`check`](#check) first.
 
 **What it does.** Lists a document's claims as one dispatch each, for a model
 to try to **refute**. Refutations come back as Evidence Anchors, so `check`
@@ -485,6 +579,10 @@ road, because a model sent to find support will find support.
 <a id="witness"></a>
 
 ### 📓 `witness` — did the checking actually happen?
+
+> [!NOTE]
+> [Experimental](#experimental), and Claude Code only: the journal is written by
+> that harness's hooks.
 
 **What it does.** Validates the journal a multi-agent run leaves behind: every
 dispatch terminated, no verification cited after the thing it verified changed,
@@ -567,80 +665,11 @@ self-reported` certifies internal consistency and nothing about what happened.
 
 ---
 
-<a id="oracle"></a>
-
-### 📉 `oracle` — did the graders get weaker?
-
-**What it does.** Classifies every changed path across a git range against the
-`oracles` globs you declare. `deleted`, `skipped` and `weakened` raise an
-**obligation**, discharged by a witness-journal `decision` naming the same
-`{path, change}` pair. Everything else is listed and raises nothing.
-
-**Why it matters.** This is the question the other verbs cannot ask: **the
-artifact that decides whether work is done is writable by the thing being
-measured.** When a change makes a test fail there are two ways back to green,
-and they produce identical output — fix the code, or fix the test.
-
-Editing the test is *frequently correct*, so the check is not "did the oracle
-change" but **was the change accounted for**. Git is the source rather than the
-journal's own `mutation` records, because those come from hooks that watch
-editing tools only: a `rm`, a `git rm`, or a script-driven deletion leaves no
-record — and deletion is the highest-risk edit there is.
-
-**Useful if you** let agents modify tests · maintain golden files or snapshots ·
-have ever merged a green PR that got green by deleting an assertion.
-
-```sh
-npx -y @nullius-inverba/claims oracle main...HEAD --journal .nullius/runs/latest.jsonl
-```
-
-```json
-{ "oracles": [{ "glob": "test/**/*.test.ts", "weakening": "\\bexpect\\(" }] }
-```
-
-Don't want to hand-write that block? `npx -y @nullius-inverba/kit init --interactive`
-detects your test framework and proposes it for you — you still accept, edit,
-or skip it, never a silent guess. See [Quickstart](#quickstart).
-
-#### Two honest limits
-
-`weakened` is a declared pattern's match count compared across two revisions,
-not a parsed syntax tree.
-
-- A refactor merging two assertions into one is a **false positive**.
-- An assertion gutted from `expect(x).toEqual(full)` to `expect(x).toBeDefined()`
-  is a **false negative** the count cannot see.
-
-It catches deletion-shaped weakening, which is the common case, and never
-pretends to catch the rest — which is why it is advisory by default, and why
-the message names the pattern and both counts, so a false positive is
-dismissible in seconds.
-
-And a project that declares no `oracles` is **told so** rather than shown a
-clean zero:
-
-```
-no `oracles` declared in nullius.config.json — this run checked nothing.
-  An unconfigured project and a project whose oracle held still are different
-  facts, and only one of them is evidence.
-```
-
-<details>
-<summary>⚙️ <strong>Flags</strong></summary>
-
-| Flag | What it does |
-| --- | --- |
-| `--journal <path>` | Journal to read justifications from. Omitted, none is read — and the run says so rather than reporting a clean zero |
-| `--strict` | Also fail on `UNJUSTIFIED-ORACLE-CHANGE`, which is advisory by default. `MALFORMED-JUSTIFICATION` fails either way — a mistyped class is an authoring error |
-
-</details>
-
----
-
 ## 🛠️ Also shipped
 
-Three narrower verbs. They matter most once you are running an agent harness
-with its own configuration, rather than just checking documents.
+Three narrower verbs, all [experimental](#experimental). They matter most once
+you are running an agent harness with its own configuration, rather than just
+checking documents.
 
 <a id="wiring"></a>
 
