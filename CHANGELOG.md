@@ -8,6 +8,8 @@ and are headed `action vN.N.N`.
 
 ## Unreleased
 
+## 0.14.0
+
 `check` can now verify the references an agent writes without being asked.
 
 ### Added
@@ -27,20 +29,20 @@ and are headed `action vN.N.N`.
 
 ### Known limitations
 
-- **The Action does not pass `--references`.** It runs a pinned published
-  kernel, and a flag that kernel does not know is an error. The config key is
-  the way to turn this on in CI, once the pinned version is one that has it.
+- **The Action has no `references` input.** Turn the lane on in CI with
+  `"references": true` in `nullius.config.json`; action `v1.4.0` pins a kernel
+  that reads it, for the documents and the PR description alike.
 - **A bare filename is not a reference.** `app.ts:12` has no directory, and
   nothing separates it from `example.com:443`, so only a path containing a `/`
   is checked.
 
-### kit
+## kit 0.8.0
 
 `init` places its authoring pointer in your pull request template, so the
 Action's PR-body check has something to find. Pointer hosts become groups, which
 is what makes that reachable at all.
 
-#### Added
+### Added
 
 - **`.github/PULL_REQUEST_TEMPLATE.md` is a pointer host.** `init` appends one
   sentence directing the author to cite Evidence Anchors in the pull request
@@ -56,7 +58,7 @@ is what makes that reachable at all.
   pointer where it used to get a not-found note. Still at most one file in the
   group is touched, and the first two keep their positions.
 
-#### Changed
+### Changed
 
 - **Pointer hosts are now groups, and every group is visited.** Previously
   `POINTER_HOSTS` was a flat preference list and `planPointer` returned on the
@@ -72,7 +74,7 @@ is what makes that reachable at all.
   previously the loop had already returned and said nothing. Every repository
   will see at least one line of output it did not see before.
 
-#### Known limitations
+### Known limitations
 
 - **Only the two `.github/` spellings are looked for.** GitHub also honours a
   root-level template, `docs/`, and a `.github/PULL_REQUEST_TEMPLATE/` directory
@@ -85,6 +87,14 @@ is what makes that reachable at all.
   `.github/pull_request_template.md` matches at the uppercase entry. The pointer
   lands in the right file; the reported path names a spelling that is not in
   git.
+
+## action v1.4.0
+
+Pins `@nullius-inverba/claims` `0.14.0`, the first kernel that knows the
+`references` config key. No new inputs: set `"references": true` in
+`nullius.config.json` and both the documents check and the PR-description
+check verify plain `path:line` references. A workflow that pins an older
+`claims-version` must not set the key — an older kernel rejects it as unknown.
 
 ## 0.13.0
 
